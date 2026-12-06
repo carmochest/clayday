@@ -1,6 +1,6 @@
 /* Clay Day service worker: the app is one HTML file, so cache it and serve it offline.
    Pages are network-first (updates arrive when online), everything else cache-first. */
-const CACHE = "clayday-v32";
+const CACHE = "clayday-v33";
 const PRECACHE = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"];
@@ -10,8 +10,10 @@ self.addEventListener("fetch", e => {
   const req = e.request; if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("firebaseio.com")) return; // live data, never cached
+  if (url.searchParams.has("fresh")) return; // the page checking for a newer version: straight to the network
   if (req.mode === "navigate" || url.pathname.endsWith("index.html")) {
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put("./index.html", copy)); return r; }).catch(() => caches.match("./index.html")));
+    // always ask the server (skip the browser's 10-minute copy), fall back to the saved page offline
+    e.respondWith(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => { if (r.ok) c.put("./index.html", copy); }); return r; }).catch(() => caches.match("./index.html")));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok || r.type === "opaque") { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return r; })));

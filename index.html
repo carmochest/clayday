@@ -431,7 +431,7 @@ html.boot *{transition:none!important;animation-duration:.001s!important;animati
    To sync between phones on carmochest.github.io, paste your Firebase web config here
    (Firebase console → Project settings → Your apps → SDK setup → Config). Leave null for local-only. */
 /* AI helper on GitHub Pages: paste your Cloudflare Worker URL here (see worker.js). On claude.ai the page asks Claude directly. */
-const APP_VERSION="10.27";
+const APP_VERSION="10.28";
 const setHTML=(el,h)=>{ if(!el) return false; if(el.__h===h) return false; el.__h=h; el.innerHTML=h; return true; };
 const AI_ENDPOINT="";   // Cloudflare Worker URL (Ask + push); leave empty until the Worker exists
 const VAPID_PUBLIC="";  // Worker's VAPID public key (base64url); from the Worker setup
@@ -1179,4 +1179,14 @@ render(); (function tick(){ const ms=60000-(Date.now()%60000)+50; setTimeout(()=
   size(); addEventListener("resize",size); requestAnimationFrame(frame); if(reduce) setInterval(()=>frame(performance.now()),60000);
 })();
 </script>
-<script>if("serviceWorker" in navigator && location.protocol==="https:"){ addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }</script></body></html>
+<script>if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){ addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }
+/* stay current: a home-screen app is usually resumed, not restarted, so it can keep showing an old version. Each time it comes to the front, look for a newer one and load it. */
+(function(){ if(!/github\.io$/.test(location.hostname)&&location.hostname!=="localhost") return;
+  if(/[?&]r=\d/.test(location.search)) history.replaceState(null,"",location.pathname+location.hash);
+  const newer=(a,b)=>{ const x=a.split(".").map(Number), y=b.split(".").map(Number); for(let i=0;i<Math.max(x.length,y.length);i++){ const p=x[i]||0, q=y[i]||0; if(p!==q) return p>q; } return false; };
+  const busy=()=>{ try{ const el=document.activeElement; return !!(U.pick||U.wpick||U.sheet==="goals"||(el&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))); }catch(e){ return false; } };
+  let target=null, last=0;
+  const go=()=>{ if(!target||document.hidden||busy()) return; let n=0; try{ n=+(sessionStorage.getItem("clay.upd."+target)||0); }catch(e){} if(n>=2) return; try{ sessionStorage.setItem("clay.upd."+target,n+1); }catch(e){} location.replace(location.pathname+"?r="+Date.now()+location.hash); };
+  const check=()=>{ if(document.hidden) return; if(target) return go(); if(Date.now()-last<20000) return; last=Date.now();
+    fetch(location.pathname+"?fresh="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{ const m=t.match(/APP_VERSION="([\d.]+)"/); if(m&&newer(m[1],APP_VERSION)){ target=m[1]; try{ navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(g=>g&&g.update()).catch(()=>{}); }catch(e){} go(); } }).catch(()=>{}); };
+  document.addEventListener("visibilitychange",check); addEventListener("pageshow",check); addEventListener("focus",check); document.addEventListener("click",()=>{ if(target) setTimeout(go,400); },true); })();</script></body></html>
