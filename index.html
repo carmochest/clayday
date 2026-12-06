@@ -431,7 +431,7 @@ html.boot *{transition:none!important;animation-duration:.001s!important;animati
    To sync between phones on carmochest.github.io, paste your Firebase web config here
    (Firebase console → Project settings → Your apps → SDK setup → Config). Leave null for local-only. */
 /* AI helper on GitHub Pages: paste your Cloudflare Worker URL here (see worker.js). On claude.ai the page asks Claude directly. */
-const APP_VERSION="10.30";
+const APP_VERSION="10.31";
 const setHTML=(el,h)=>{ if(!el) return false; if(el.__h===h) return false; el.__h=h; el.innerHTML=h; return true; };
 const AI_ENDPOINT="";   // Cloudflare Worker URL (Ask + push); leave empty until the Worker exists
 const VAPID_PUBLIC="";  // Worker's VAPID public key (base64url); from the Worker setup
@@ -629,7 +629,7 @@ function build(dow,date){
 
   /* Clay's feeds: plan, then live prediction from the last real feed */
   const plan=sortedFeeds().filter(f=>!f.off).map(f=>({h:toH(f.t),key:"feed@"+f.t}));
-  const real=log.filter(isFeed); const hist=typicalGap(); const stretchN=maxStretch(age,date,true), stretchD=maxStretch(age,date,false); const gap=Math.min(glideGap(age,date,hist,stretchD,stretchN),stretchD), ngap=Math.min(hist.ngap,stretchN), learned=hist.learned; const [NF0,BE0]=bedWin(), fgap=firstStretch(date,ngap,stretchN), gapAfter=h=>h<NF0?gap:h<=BE0?fgap:ngap; const bedSet=goalSet("bed")&&age!==null, bfT=bedSet?bedPlan(date,age).h-0.5:null;
+  const real=log.filter(isFeed); const hist=typicalGap(); const stretchN=maxStretch(age,date,true), stretchD=maxStretch(age,date,false); const gap=Math.min(glideGap(age,date,hist,stretchD,stretchN),stretchD), ngap=Math.min(hist.ngap,stretchN), learned=hist.learned; const [NF0,BE0]=bedWin(), fgap=firstStretch(date,ngap,stretchN), gapAfter=h=>h<NF0?gap:h<=BE0?fgap:ngap; const bedSet=goalSet("bed")&&age!==null, bfT=bedSet?bedPlan(date,age).h-0.5:null, lateBed=bedSet&&toH(goals(age).bed)>=toH(goalDefaults(age).bed)+1;
   const stepFrom=h=>{ const hh=h<DAY_START?h+24:h; let t=h+gapAfter(hh), bed=false; const R=bfT-hh; if(bedSet&&h>=DAY_START&&hh<NF0&&R>=gap*0.5&&R<=gap*2.5){ const n=Math.max(1,Math.round(R/gap),Math.ceil((R-0.01)/stretchD)); t=h+R/n; bed=n===1; } else if(bedSet&&hh<NF0&&t>=NF0&&t<=BE0) bed=true; return [t,bed]; };
   const enforce=age!==null&&(age<90||!!weightCap(age,date));   // waking for a feed at the limit: first three months, or while weight is low
   let sw=lastSW(log), carried=false, ysw=null; if(isToday){ const yy=carriedSleep(L[addDays(date,-1)]); if(yy){ ysw=yy; if(!sw){ sw=yy; carried=true; } } } const sleeping=isToday&&!!(sw&&sw.type==="sleep");
@@ -643,7 +643,7 @@ function build(dow,date){
     while(t<30){ const key=pre+fmt(due&&firstP&&planH!=null?planH:t);
       if(skips.has(key)&&!stretched){ stretched=true; pre="stretch@"; const alt=Math.max(last+(nightLast?stretchN:stretchD),(planH!=null?planH:t)); if(alt>nowA+0.05){ t=alt; due=false; planH=null; } else { planH=alt; t=nowA+0.03; due=true; } continue; }   // skipped → stretch to his safe maximum from the last real feed
       if(skips.has(key)){ t+=gap; firstP=false; continue; }
-      if(!(noFeed&&t>noFeed[0]&&t<noFeed[1])) { const wake=firstP&&sleeping&&((bedF&&pre==="feed@")||(enforce&&nowA>=limitAt-0.01)); feeds.push({h:t,key,pred:true,due:due&&firstP,plan:due&&firstP?planH:null,wake,bed:bedF,limit:firstP&&enforce?limitAt:null,whenWakes:due&&firstP&&sleeping&&!wake,stretch:pre==="stretch@"&&firstP}); } pre="feed@"; [t,bedF]=stepFrom(t); firstP=false; }
+      if(!(noFeed&&t>noFeed[0]&&t<noFeed[1])) { const wake=firstP&&sleeping&&((lateBed&&bedF&&pre==="feed@")||(enforce&&nowA>=limitAt-0.01)); feeds.push({h:t,key,pred:true,due:due&&firstP,plan:due&&firstP?planH:null,wake,bed:bedF,limit:firstP&&enforce?limitAt:null,whenWakes:due&&firstP&&sleeping&&!wake,stretch:pre==="stretch@"&&firstP}); } pre="feed@"; [t,bedF]=stepFrom(t); firstP=false; }
     if(!feeds.some(f=>f.pred)) nextOver={h:t,pred:true,over:true,whenWakes:sleeping};
   } else if(isToday){ plan.forEach(f=>{ if(f.h<nowA-0.75) feeds.push({...f,missed:true}); }); const nextPlan=plan.find(f=>f.h>=nowA-0.75); let t=nextPlan?Math.max(nextPlan.h,nowA+0.03):nowA+0.03; const overdue=t<=nowA+0.06; let firstP=true;
     while(t<30){ if(!(noFeed&&t>noFeed[0]&&t<noFeed[1])) feeds.push({h:t,key:"feed@"+fmt(firstP&&overdue&&nextPlan?nextPlan.h:t),pred:!firstP||overdue,due:firstP&&overdue,plan:firstP&&overdue&&nextPlan?nextPlan.h:null,whenWakes:firstP&&overdue&&sleeping}); t=stepFrom(t)[0]; firstP=false; } }
@@ -803,7 +803,7 @@ function alarmCheck(T,nowA,real){ const key0=real.length?real[real.length-1].id:
   if(!U.alarm||!S.birth||!nd||U.me==null){ a.show=false; return; }
   const wk=!!(nd.f&&nd.f.wake); const key=key0+"@"+fmt(nd.at)+(wk?"!":""); const dueAt=nd.at-(U.lead||0)/60;
   if(a.dismiss===key||nowA<a.snooze||nowA<dueAt-0.001||(T.sleeping&&!wk)){ a.show=false; return; }
-  a.show=true; a.key=key; a.at=wk&&nd.f.limit?nd.f.limit:nd.at; a.asleep=!!T.sleeping; a.wake=wk; a.fkey=nd.f&&nd.f.key||null; if(a.fired!==key){ a.fired=key; a.n=0; } if(a.n<6&&(!T.sleeping||wk)){ a.n++; chime(false); if(document.hidden&&a.noted!==key&&nowA-a.at<=0.25&&"Notification" in window&&Notification.permission==="granted"){ a.noted=key; try{ new Notification(wk?(U.lang==="th"?"ปลุกเคลย์ให้นม":"Time to wake Clay for a feed"):U.lang==="th"?"ถึงเวลาให้นมเคลย์":"Clay's feed is due",{body:(U.lang==="th"?"ถึงเวลา ":wk?"limit ":"due ")+fmt(a.at),tag:"clayfeed",renotify:true}); }catch(e){} } } }
+  a.show=true; a.key=key; a.at=wk&&nd.f.limit&&nowA>=nd.f.limit-0.01?nd.f.limit:nd.at; a.asleep=!!T.sleeping; a.wake=wk; a.fkey=nd.f&&nd.f.key||null; if(a.fired!==key){ a.fired=key; a.n=0; } if(a.n<6&&(!T.sleeping||wk)){ a.n++; chime(false); if(document.hidden&&a.noted!==key&&nowA-a.at<=0.25&&"Notification" in window&&Notification.permission==="granted"){ a.noted=key; try{ new Notification(wk?(U.lang==="th"?"ปลุกเคลย์ให้นม":"Time to wake Clay for a feed"):U.lang==="th"?"ถึงเวลาให้นมเคลย์":"Clay's feed is due",{body:(U.lang==="th"?"ถึงเวลา ":wk?"limit ":"due ")+fmt(a.at),tag:"clayfeed",renotify:true}); }catch(e){} } } }
 function renderAlarm(nowA){ const el=$("alarm"); const a=U.al; el.hidden=!a.show; if(!a.show) return; const th=U.lang==="th"; const late=Math.round((nowA-a.at)*60);
   setHTML(el,`<b>🔔 ${a.wake?(th?"ปลุกให้นม":"Wake & feed"):(th?"ให้นม":"Feed")} · ${fmt(a.at)}<small>${a.asleep&&!a.wake?(th?"เคลย์ยังหลับ · ":"Clay's asleep · "):""}${late>2?(th?`เลยมา ${fmtDur(late)}`:`${fmtDur(late)} overdue`):late<-1?(th?`อีก ${-late} นาที`:`in ${-late} min`):(th?"ตอนนี้":"now")}</small></b>${(S.feedType||"both")==="both"?`<button class="em" data-alarmlog="bottle" aria-label="${th?"ขวดนม":"Log a bottle"}">🍼</button><button class="em" data-alarmlog="breast" aria-label="${th?"นมแม่":"Log a breastfeed"}">🤱</button>`:`<button data-alarmlog="">${th?"บันทึก":"Log"}</button>`}${a.fkey?`<button data-skip="${a.fkey}">${ui("skip")}</button>`:`<button data-alarmsnooze>${th?"+10 นาที":"+10 min"}</button>`}<button class="x" data-alarmoff aria-label="Dismiss">×</button>`); }
 function render(){
